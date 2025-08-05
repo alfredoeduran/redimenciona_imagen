@@ -1,0 +1,325 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Redimensionador de Imágenes - Servialfred</title>
+    <!-- Incluye el CDN de Tailwind CSS para un diseño moderno y responsive -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        /* Estilo personalizado para ocultar el input de archivo original */
+        .file-input {
+            display: none;
+        }
+
+        /* Fuente Inter para una mejor legibilidad */
+        body {
+            font-family: 'Inter', sans-serif;
+        }
+    </style>
+</head>
+<body class="bg-gray-900 text-gray-100 min-h-screen flex items-center justify-center p-4">
+
+    <!-- Contenedor principal de la aplicación -->
+    <div class="bg-gray-800 p-8 rounded-xl shadow-2xl max-w-4xl w-full">
+        <h1 class="text-3xl font-extrabold text-center mb-6 text-yellow-400">
+            Redimensionador de Imágenes Servialfred
+        </h1>
+        <p class="text-center text-gray-400 mb-8">
+            Selecciona una o más imágenes para redimensionarlas automáticamente a 800 x 400 píxeles con recorte perfecto.
+        </p>
+
+        <!-- Área para la selección de archivos -->
+        <div class="mb-6 flex justify-center">
+            <label for="imageInput" class="cursor-pointer bg-blue-600 hover:bg-blue-700 text-white font-bold py-3 px-6 rounded-full shadow-lg transition duration-300 ease-in-out transform hover:scale-105">
+                Seleccionar Imágenes
+            </label>
+            <input type="file" id="imageInput" class="file-input" accept="image/*" multiple>
+        </div>
+
+        <!-- Opciones de redimensionamiento -->
+        <div class="flex flex-col md:flex-row justify-center items-center gap-4 mb-6">
+            <!-- Esta sección se ha eliminado ya que no necesitamos un selector de color de fondo con object-fit: cover -->
+            
+            <!-- Opciones de borde -->
+            <div class="flex items-center gap-2">
+                <input type="checkbox" id="showBorderCheckbox" class="mr-1">
+                <label for="showBorderCheckbox" class="text-gray-300 mr-2">Mostrar borde</label>
+                <input type="color" id="borderColorPicker" value="#333333" class="h-8 w-16 rounded cursor-pointer" title="Color del borde">
+            </div>
+            
+            <!-- Botón para redimensionar y descargar, inicialmente deshabilitado -->
+            <button id="resizeButton" class="bg-green-600 hover:bg-green-700 text-white font-bold py-3 px-6 rounded-full shadow-lg transition duration-300 ease-in-out transform hover:scale-105 opacity-50 cursor-not-allowed" disabled>
+                Redimensionar y Descargar
+            </button>
+        </div>
+        
+        <!-- Mensaje de estado -->
+        <div id="messageArea" class="text-center text-gray-400 mb-6"></div>
+
+        <!-- Vista previa de redimensionamiento -->
+        <div id="livePreviewContainer" class="hidden mb-6 p-4 bg-gray-700 rounded-lg">
+            <h3 class="text-xl font-bold text-center mb-4 text-yellow-400">Vista previa</h3>
+            <div class="flex justify-center">
+                <canvas id="previewCanvas" class="rounded-lg shadow-lg" width="400" height="200"></canvas>
+            </div>
+        </div>
+
+        <!-- Contenedor para las previsualizaciones de imágenes -->
+        <div id="previewContainer" class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-6">
+            <!-- Las previsualizaciones se insertarán aquí dinámicamente -->
+        </div>
+    </div>
+
+    <script>
+        // Variables globales para elementos del DOM
+        const imageInput = document.getElementById('imageInput');
+        const previewContainer = document.getElementById('previewContainer');
+        const resizeButton = document.getElementById('resizeButton');
+        const messageArea = document.getElementById('messageArea');
+        const showBorderCheckbox = document.getElementById('showBorderCheckbox');
+        const borderColorPicker = document.getElementById('borderColorPicker');
+        const livePreviewContainer = document.getElementById('livePreviewContainer');
+        const previewCanvas = document.getElementById('previewCanvas');
+        
+        // Variables para la imagen seleccionada actualmente
+        let currentImage = null;
+
+        // Dimensiones deseadas para las imágenes
+        const newWidth = 800;
+        const newHeight = 400;
+
+        /**
+         * Actualiza la vista previa en tiempo real con las opciones seleccionadas.
+         */
+        function updateLivePreview() {
+            if (!currentImage) return;
+            
+            const ctx = previewCanvas.getContext('2d');
+            const previewWidth = previewCanvas.width;
+            const previewHeight = previewCanvas.height;
+            
+            // Limpia el canvas (sin fondo de relleno)
+            ctx.clearRect(0, 0, previewWidth, previewHeight);
+            
+            // Calcula las dimensiones para llenar el canvas (object-fit: cover)
+            const scale = Math.max(previewWidth / currentImage.width, previewHeight / currentImage.height);
+            
+            // Calcula las coordenadas para centrar la imagen
+            // Esto asegura que la imagen se recorte de manera uniforme en ambos lados
+            const scaledWidth = currentImage.width * scale;
+            const scaledHeight = currentImage.height * scale;
+            const x = (previewWidth - scaledWidth) / 2;
+            const y = (previewHeight - scaledHeight) / 2;
+            
+            // Dibuja la imagen centrada y recortada para llenar el canvas
+            ctx.drawImage(
+                currentImage,
+                0, 0,
+                currentImage.width, currentImage.height,
+                x, y,
+                scaledWidth, scaledHeight
+            );
+            
+            // Añade el borde si está activada la opción
+            if (showBorderCheckbox.checked) {
+                ctx.strokeStyle = borderColorPicker.value;
+                ctx.lineWidth = 2;
+                ctx.strokeRect(0, 0, previewWidth, previewHeight);
+            }
+        }
+        
+        // Añade event listeners para actualizar la vista previa cuando se cambien las opciones
+        showBorderCheckbox.addEventListener('change', updateLivePreview);
+        borderColorPicker.addEventListener('input', updateLivePreview);
+        
+        /**
+         * Maneja el evento de selección de archivos.
+         * Muestra una previsualización de cada imagen seleccionada.
+         */
+        imageInput.addEventListener('change', (e) => {
+            // Limpia el área de previsualización y los mensajes anteriores
+            previewContainer.innerHTML = '';
+            messageArea.textContent = '';
+            resizeButton.disabled = true;
+            resizeButton.classList.add('opacity-50', 'cursor-not-allowed');
+            resizeButton.classList.remove('hover:bg-green-700', 'hover:scale-105');
+            
+            // Oculta la vista previa en vivo
+            livePreviewContainer.classList.add('hidden');
+            currentImage = null;
+
+            const files = e.target.files;
+
+            if (files.length > 0) {
+                // Habilita el botón de redimensionar
+                resizeButton.disabled = false;
+                resizeButton.classList.remove('opacity-50', 'cursor-not-allowed');
+                resizeButton.classList.add('hover:bg-green-700', 'hover:scale-105');
+                messageArea.textContent = `Se han seleccionado ${files.length} imagen(es).`;
+
+                // Itera sobre los archivos para crear previsualizaciones
+                for (const file of files) {
+                    if (file.type.startsWith('image/')) {
+                        const reader = new FileReader();
+                        reader.onload = (event) => {
+                            const img = document.createElement('img');
+                            img.src = event.target.result;
+                            img.alt = file.name;
+                            img.classList.add('w-full', 'h-auto', 'rounded-lg', 'shadow-md', 'object-contain', 'max-h-48');
+
+                            const filename = document.createElement('p');
+                            filename.textContent = file.name;
+                            filename.classList.add('text-sm', 'text-gray-400', 'truncate', 'mt-2', 'text-center');
+
+                            const card = document.createElement('div');
+                            card.classList.add('bg-gray-700', 'p-4', 'rounded-lg', 'flex', 'flex-col', 'items-center', 'justify-center', 'cursor-pointer');
+                            card.appendChild(img);
+                            card.appendChild(filename);
+                            
+                            // Añade evento de clic para mostrar la vista previa en vivo
+                            card.addEventListener('click', () => {
+                                // Carga la imagen para la vista previa
+                                const previewImg = new Image();
+                                previewImg.onload = () => {
+                                    currentImage = previewImg;
+                                    livePreviewContainer.classList.remove('hidden');
+                                    updateLivePreview();
+                                    
+                                    // Desplaza la página hacia la vista previa
+                                    livePreviewContainer.scrollIntoView({ behavior: 'smooth' });
+                                };
+                                previewImg.src = event.target.result;
+                            });
+
+                            previewContainer.appendChild(card);
+                        };
+                        reader.readAsDataURL(file);
+                    }
+                }
+            } else {
+                messageArea.textContent = 'Selecciona una o más imágenes para comenzar.';
+            }
+        });
+
+        /**
+         * Maneja el evento de clic en el botón de redimensionar.
+         * Procesa cada imagen, la redimensiona y la descarga.
+         */
+        resizeButton.addEventListener('click', async () => {
+            const files = imageInput.files;
+            if (files.length === 0) {
+                // No se han seleccionado archivos, no hacer nada.
+                return;
+            }
+
+            // Deshabilita el botón y muestra un mensaje de procesamiento
+            resizeButton.disabled = true;
+            resizeButton.classList.add('opacity-50', 'cursor-not-allowed');
+            resizeButton.classList.remove('hover:bg-green-700', 'hover:scale-105');
+            messageArea.textContent = 'Redimensionando imágenes, por favor espera...';
+
+            try {
+                for (const file of files) {
+                    await resizeAndDownloadImage(file);
+                }
+                messageArea.textContent = `¡Redimensionamiento completado! Se han descargado ${files.length} imagen(es).`;
+            } catch (error) {
+                messageArea.textContent = `Ocurrió un error al redimensionar las imágenes: ${error.message}`;
+                console.error('Error durante el redimensionamiento:', error);
+            } finally {
+                // Restablece el botón después de la operación
+                resizeButton.disabled = false;
+                resizeButton.classList.remove('opacity-50', 'cursor-not-allowed');
+                resizeButton.classList.add('hover:bg-green-700', 'hover:scale-105');
+            }
+        });
+
+        /**
+         * Redimensiona una imagen y activa su descarga.
+         * @param {File} file El archivo de imagen a procesar.
+         */
+        function resizeAndDownloadImage(file) {
+            return new Promise((resolve, reject) => {
+                const reader = new FileReader();
+                reader.onload = (event) => {
+                    const img = new Image();
+                    img.onload = () => {
+                        try {
+                            // Crea un elemento canvas para redimensionar la imagen
+                            const canvas = document.createElement('canvas');
+                            canvas.width = newWidth;
+                            canvas.height = newHeight;
+                            const ctx = canvas.getContext('2d');
+                            
+                            // Limpia el canvas (sin fondo de relleno)
+                            ctx.clearRect(0, 0, newWidth, newHeight);
+                            
+                            // Calcula las dimensiones para llenar el canvas (object-fit: cover)
+                            // Usamos Math.max para asegurar que la imagen cubra todo el canvas
+                            const scale = Math.max(newWidth / img.width, newHeight / img.height);
+                            
+                            // Calcula las dimensiones escaladas
+                            const scaledWidth = img.width * scale;
+                            const scaledHeight = img.height * scale;
+                            
+                            // Calcula las coordenadas para centrar la imagen
+                            // Esto asegura que la imagen se recorte de manera uniforme en ambos lados
+                            const x = (newWidth - scaledWidth) / 2;
+                            const y = (newHeight - scaledHeight) / 2;
+                            
+                            // Dibuja la imagen centrada y recortada para llenar el canvas
+                            ctx.drawImage(
+                                img,           // Imagen fuente
+                                0, 0,          // Punto de inicio en la fuente (toda la imagen)
+                                img.width, img.height, // Dimensiones de la fuente (toda la imagen)
+                                x, y,          // Posición en el canvas (centrada)
+                                scaledWidth, scaledHeight // Dimensiones escaladas para llenar el canvas
+                            );
+                            
+                            // Añadimos un borde alrededor del canvas si está activada la opción
+                            if (showBorderCheckbox.checked) {
+                                ctx.strokeStyle = borderColorPicker.value; // Usamos el color seleccionado por el usuario
+                                ctx.lineWidth = 2; // Hacemos el borde un poco más grueso para mejor visibilidad
+                                ctx.strokeRect(0, 0, newWidth, newHeight);
+                            }
+
+                            // Convierte el canvas a un Blob y crea un enlace de descarga
+                            canvas.toBlob(blob => {
+                                if (blob) {
+                                    const url = URL.createObjectURL(blob);
+                                    const a = document.createElement('a');
+                                    a.href = url;
+                                    // Nombra el archivo redimensionado
+                                    const originalFileName = file.name.split('.')[0];
+                                    a.download = `${originalFileName}_800x400.jpg`;
+                                    
+                                    // Simula un clic para iniciar la descarga
+                                    document.body.appendChild(a);
+                                    a.click();
+                                    document.body.removeChild(a);
+                                    URL.revokeObjectURL(url);
+                                    resolve();
+                                } else {
+                                    reject(new Error('Error al crear el Blob de la imagen.'));
+                                }
+                            }, 'image/jpeg', 0.9); // Calidad JPEG al 90%
+
+                        } catch (error) {
+                            reject(error);
+                        }
+                    };
+                    img.onerror = () => {
+                        reject(new Error(`Error al cargar la imagen: ${file.name}`));
+                    };
+                    img.src = event.target.result;
+                };
+                reader.onerror = () => {
+                    reject(new Error(`Error al leer el archivo: ${file.name}`));
+                };
+                reader.readAsDataURL(file);
+            });
+        }
+    </script>
+</body>
+</html>
